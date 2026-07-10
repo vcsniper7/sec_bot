@@ -108,9 +108,18 @@ for entry in entries:
 # telegram integration/Pandas formatting
 
 def send_telegram_alert(buy_list):
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    telegram_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     # halt if the list is empty(no cluster buys today)
     if not buy_list:
-        print("no cluster buys in this batch, skipping the telegram alert.")
+        print("no cluster buys in this batch, sending a telegram message to let user know the script ran.")
+        payload = {
+            'chat_id': chat_id,
+            'text': "No SEC form 4 filings as of now",
+            'parse_mode': 'MarkdownV2'
+        }
+        requests.post(telegram_url, json=payload)
         return
     # making the cluster_buy_list into a Pandas dataframe plus formatting into .md
     df = pd.DataFrame(buy_list)
