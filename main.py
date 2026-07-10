@@ -3,7 +3,8 @@
 #   "requests",
 #   "beautifulsoup4",
 #   "pandas",
-#   "tabulate"
+#   "tabulate",
+#   "python-dotenv"
 # ]
 # ///
 
