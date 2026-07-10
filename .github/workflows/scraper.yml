@@ -1,0 +1,35 @@
+name: SEC Cluster Buy Alert
+
+on:
+  schedule:
+    # premarket
+    - cron: '27 13 * * 1-5'
+    # afternoon until 4pm
+    - cron: '0 21,22,23 * * 1-5'
+    # evening until 7
+    - cron: '0 0,1,2 * * 2-6'
+  workflow_dispatch:
+
+jobs:
+  run-scraper:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Execute Script
+        env:
+          SEC_NAME: ${{ secrets.SEC_NAME }}
+          SEC_EMAIL: ${{ secrets.SEC_EMAIL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: uv run main.py
