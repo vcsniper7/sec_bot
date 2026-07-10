@@ -1,3 +1,12 @@
+# /// script
+# dependencies = [
+#   "requests",
+#   "beautifulsoup4",
+#   "pandas",
+#   "tabulate"
+# ]
+# ///
+
 import os
 import pandas as pd
 import requests
