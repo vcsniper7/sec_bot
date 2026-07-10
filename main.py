@@ -1,12 +1,11 @@
-# /// script
 # dependencies = [
 #   "requests",
 #   "beautifulsoup4",
 #   "pandas",
 #   "tabulate",
-#   "python-dotenv"
+#   "python-dotenv",
+#   "lxml"
 # ]
-# ///
 
 import os
 import pandas as pd
