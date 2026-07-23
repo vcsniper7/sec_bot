@@ -25,10 +25,16 @@ headers = {
     'User-Agent': f'{sec_name} ({sec_email})'
 }
 
+# ⚡ Bolt: Using requests.Session() for connection pooling.
+# This reduces TCP handshakes and SSL negotiation overhead on repeated
+# requests to the same host (sec.gov), making the script significantly faster.
+session = requests.Session()
+session.headers.update(headers)
+
 url = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company=&dateb=&owner=include&start=0&count=100&output=atom"
 
 # fetch and parse main ATOM feed
-response = requests.get(url, headers=headers)
+response = session.get(url)
 soup = BeautifulSoup(response.content, 'lxml-xml')
 
 # isolating all individual filing nodes
@@ -54,7 +60,7 @@ for entry in entries:
     index_url = str(link_tag['href'])
 
     # request the specific filing index page
-    index_response = requests.get(index_url, headers=headers)
+    index_response = session.get(index_url)
 
     # use 'html.parser' since this index page is regular HTML
     index_soup = BeautifulSoup(index_response.content, 'html.parser')
@@ -68,7 +74,7 @@ for entry in entries:
         print(f"true XML URL found: {full_xml_url}")
 
         # fetching individual form 4 XML
-        xml_response = requests.get(full_xml_url, headers=headers)
+        xml_response = session.get(full_xml_url)
         xml_soup = BeautifulSoup(xml_response.content, 'lxml-xml')
 
         # extracting ticker symbol and insiders name
@@ -119,7 +125,7 @@ def send_telegram_alert(buy_list):
             'text': "No SEC form 4 filings as of now",
             'parse_mode': 'MarkdownV2'
         }
-        requests.post(telegram_url, json=payload)
+        session.post(telegram_url, json=payload)
         return
     # making the cluster_buy_list into a Pandas dataframe plus formatting into .md
     df = pd.DataFrame(buy_list)
@@ -139,7 +145,7 @@ def send_telegram_alert(buy_list):
     }
 
     # POST request to your phone
-    telegram_response = requests.post(telegram_url, json=payload)
+    telegram_response = session.post(telegram_url, json=payload)
 
     # printing server response to verify successful delivery
     if telegram_response.status_code == 200:
