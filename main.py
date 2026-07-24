@@ -8,10 +8,13 @@
 # ]
 
 import os
+import re
+
 import pandas as pd
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, SoupStrainer
 from dotenv import load_dotenv
+
 # this list holds valid purchase data
 cluster_buy_list = []
 
@@ -46,7 +49,7 @@ print("-" * 50)
 for entry in entries:
     # use .get_text() to avoid errors if missing title
     company_title = entry.title.text if entry.title else "unknown company"
-    if not (company_title.startswith('4 - ') or company_title.startswith('4/A - ')):
+    if not company_title.startswith(('4 - ', '4/A - ')):
         continue
     print(f"processing: {company_title}")
 
@@ -62,20 +65,21 @@ for entry in entries:
     # request the specific filing index page
     index_response = session.get(index_url)
 
-    # use 'html.parser' since this index page is regular HTML
-    index_soup = BeautifulSoup(index_response.content, 'html.parser')
+    # ⚡ Bolt: Fast Regex extraction avoids parsing full HTML for a single link
+    content_str = index_response.content.decode('utf-8', errors='ignore')
+    match = re.search(r'href=[\'"]([^\'"]+\.xml)[\'"]', content_str)
 
-    # find the XML file link inside the HTML table
-    xml_link_tag = index_soup.find('a', href=lambda href: href and href.endswith('.xml'))
-
-    if xml_link_tag and xml_link_tag.get('href'):
+    if match:
         # constructing absolute URL path
-        full_xml_url = f"https://www.sec.gov{xml_link_tag['href']}"
+        full_xml_url = f"https://www.sec.gov{match.group(1)}"
         print(f"true XML URL found: {full_xml_url}")
 
         # fetching individual form 4 XML
         xml_response = session.get(full_xml_url)
-        xml_soup = BeautifulSoup(xml_response.content, 'lxml-xml')
+
+        # ⚡ Bolt: Use SoupStrainer to only parse the tags we need (faster + less memory)
+        strainer = SoupStrainer(['issuerTradingSymbol', 'rptOwnerName', 'nonDerivativeTransaction'])
+        xml_soup = BeautifulSoup(xml_response.content, 'lxml-xml', parse_only=strainer)
 
         # extracting ticker symbol and insiders name
         ticker_tag = xml_soup.find('issuerTradingSymbol')
