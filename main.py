@@ -38,7 +38,11 @@ url = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company
 
 # fetch and parse main ATOM feed
 response = session.get(url)
-soup = BeautifulSoup(response.content, 'lxml-xml')
+
+# ⚡ Bolt: Use SoupStrainer to only parse the 'entry' tags for the main ATOM feed.
+# This avoids building a DOM tree for the entire document, saving memory and CPU time.
+main_strainer = SoupStrainer('entry')
+soup = BeautifulSoup(response.content, 'lxml-xml', parse_only=main_strainer)
 
 # isolating all individual filing nodes
 entries = soup.find_all('entry')
