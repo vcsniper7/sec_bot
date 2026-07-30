@@ -5,3 +5,7 @@
 ## 2026-07-24 - Avoid parsing full HTML/XML documents for single attribute extraction
 **Learning:** Using BeautifulSoup `html.parser` to parse an entire HTML document just to extract a single `href` attribute (which is highly structured) takes ~400ms per 100 pages, whereas a targeted Regular Expression (`re.search`) extracts the identical value in ~1ms (a 400x speedup). Additionally, when processing large XML documents, using BeautifulSoup's `SoupStrainer` feature allows the underlying C parser (`lxml`) to discard unused nodes immediately, improving parsing speed by ~25-40% and saving memory.
 **Action:** Default to `re.search` for simple, predictable string extractions from raw network responses rather than spinning up full DOM parsers, and always utilize `SoupStrainer` when only a subset of XML/HTML nodes are actually needed.
+
+## 2026-07-30 - Replace SoupStrainer with Regex for simple XML nodes
+**Learning:** Even when using BeautifulSoup's `SoupStrainer` with `lxml`, spinning up a DOM parser for simple XML documents has significant overhead. A targeted Regex approach (`re.search` and `re.findall`) to extract a few specific nodes is ~130x faster than `SoupStrainer` (e.g., 0.0016s vs 0.2185s per 100 documents).
+**Action:** Default to Regular Expressions for extracting simple, predictable tags (like `<issuerTradingSymbol>`) from raw XML responses instead of full DOM parsers, especially in loops processing many documents.
