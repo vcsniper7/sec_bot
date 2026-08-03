@@ -2,7 +2,7 @@ import time
 
 import requests
 
-headers = {'User-Agent': 'BoltPerformanceTest bolt@example.com'}
+headers = {"User-Agent": "BoltPerformanceTest bolt@example.com"}
 
 url = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company=&dateb=&owner=include&start=0&count=10&output=atom"
 

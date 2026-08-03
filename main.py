@@ -62,24 +62,29 @@ for entry in entries:
 
     index_url = str(link_tag['href'])
 
-    # request the specific filing index page
-    index_response = session.get(index_url)
+    # ⚡ Bolt: Fetch the complete raw submission (.txt) directly.
+    # This bypasses the HTML index page, halving the HTTP requests needed per filing.
+    txt_url = index_url.replace('-index.htm', '.txt')
+    print(f"fetching raw submission: {txt_url}")
 
-    # ⚡ Bolt: Fast Regex extraction avoids parsing full HTML for a single link
-    content_str = index_response.content.decode('utf-8', errors='ignore')
-    match = re.search(r'href=[\'"]([^\'"]+\.xml)[\'"]', content_str)
+    txt_response = session.get(txt_url)
 
-    if match:
-        # constructing absolute URL path
-        full_xml_url = f"https://www.sec.gov{match.group(1)}"
-        print(f"true XML URL found: {full_xml_url}")
+    if txt_response.status_code == 200:
+        content_str = txt_response.content.decode('utf-8', errors='ignore')
 
-        # fetching individual form 4 XML
-        xml_response = session.get(full_xml_url)
+        # ⚡ Bolt: The .txt file is SGML and can contain unescaped characters in the header.
+        # We must extract just the <XML> block before passing it to the strict lxml-xml parser.
+        xml_match = re.search(r'<XML>(.*?)</XML>', content_str, re.DOTALL)
+        if not xml_match:
+            print("skipping: no <XML> block found in raw submission.")
+            print("-" * 50)
+            continue
+
+        xml_content = xml_match.group(1)
 
         # ⚡ Bolt: Use SoupStrainer to only parse the tags we need (faster + less memory)
         strainer = SoupStrainer(['issuerTradingSymbol', 'rptOwnerName', 'nonDerivativeTransaction'])
-        xml_soup = BeautifulSoup(xml_response.content, 'lxml-xml', parse_only=strainer)
+        xml_soup = BeautifulSoup(xml_content, 'lxml-xml', parse_only=strainer)
 
         # extracting ticker symbol and insiders name
         ticker_tag = xml_soup.find('issuerTradingSymbol')
@@ -111,7 +116,7 @@ for entry in entries:
                 })
 
     else:
-        print('No raw XML file layout found on this index directory.')
+        print('Failed to fetch raw submission.')
 
     print("-" * 50)
 
