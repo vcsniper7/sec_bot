@@ -5,3 +5,7 @@
 ## 2026-07-24 - Avoid parsing full HTML/XML documents for single attribute extraction
 **Learning:** Using BeautifulSoup `html.parser` to parse an entire HTML document just to extract a single `href` attribute (which is highly structured) takes ~400ms per 100 pages, whereas a targeted Regular Expression (`re.search`) extracts the identical value in ~1ms (a 400x speedup). Additionally, when processing large XML documents, using BeautifulSoup's `SoupStrainer` feature allows the underlying C parser (`lxml`) to discard unused nodes immediately, improving parsing speed by ~25-40% and saving memory.
 **Action:** Default to `re.search` for simple, predictable string extractions from raw network responses rather than spinning up full DOM parsers, and always utilize `SoupStrainer` when only a subset of XML/HTML nodes are actually needed.
+
+## 2024-05-25 - Skip SEC EDGAR Index Pages
+**Learning:** For SEC EDGAR filings, the `-index.htm` URL maps directly to an `<acc-no>.txt` file containing the full raw submission, including the inner XML.
+**Action:** Instead of scraping the `-index.htm` page to find the XML URL, directly construct and request the `.txt` URL, then extract the `<XML>` payload using a regular expression. This effectively halves the number of HTTP requests required per filing.
