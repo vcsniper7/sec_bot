@@ -20,13 +20,11 @@ cluster_buy_list = []
 
 # loading variables from local .env file along with email string
 load_dotenv()
-sec_email=os.getenv("SEC_EMAIL")
-sec_name=os.getenv("SEC_NAME")
+sec_email = os.getenv("SEC_EMAIL")
+sec_name = os.getenv("SEC_NAME")
 
 # identification header for SEC.gov along with executing the verification handshake
-headers = {
-    'User-Agent': f'{sec_name} ({sec_email})'
-}
+headers = {"User-Agent": f"{sec_name} ({sec_email})"}
 
 # ⚡ Bolt: Using requests.Session() for connection pooling.
 # This reduces TCP handshakes and SSL negotiation overhead on repeated
@@ -38,10 +36,10 @@ url = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company
 
 # fetch and parse main ATOM feed
 response = session.get(url)
-soup = BeautifulSoup(response.content, 'lxml-xml')
+soup = BeautifulSoup(response.content, "lxml-xml")
 
 # isolating all individual filing nodes
-entries = soup.find_all('entry')
+entries = soup.find_all("entry")
 print(f"handshake success. retrieved {len(entries)} live Form 4 entries.\n")
 print("-" * 50)
 
@@ -49,73 +47,71 @@ print("-" * 50)
 for entry in entries:
     # use .get_text() to avoid errors if missing title
     company_title = entry.title.text if entry.title else "unknown company"
-    if not company_title.startswith(('4 - ', '4/A - ')):
+    if not company_title.startswith(("4 - ", "4/A - ")):
         continue
     print(f"processing: {company_title}")
 
     # safe tag to avoid 'NoneType' crashes
-    link_tag = entry.find('link')
-    if not link_tag or not link_tag.get('href'):
+    link_tag = entry.find("link")
+    if not link_tag or not link_tag.get("href"):
         print("skipping: no valid index link found in this entry.")
         print("-" * 50)
         continue
 
-    index_url = str(link_tag['href'])
+    index_url = str(link_tag["href"])
 
-    # request the specific filing index page
-    index_response = session.get(index_url)
+    # ⚡ Bolt: Directly map -index.htm to .txt raw submission file to eliminate
+    # redundant index HTTP request. Extract inner XML to avoid SGML header errors.
+    full_txt_url = index_url.replace("-index.htm", ".txt")
+    txt_response = session.get(full_txt_url)
 
-    # ⚡ Bolt: Fast Regex extraction avoids parsing full HTML for a single link
-    content_str = index_response.content.decode('utf-8', errors='ignore')
-    match = re.search(r'href=[\'"]([^\'"]+\.xml)[\'"]', content_str)
+    xml_match = re.search(r"<XML>(.*?)</XML>", txt_response.text, re.DOTALL)
 
-    if match:
-        # constructing absolute URL path
-        full_xml_url = f"https://www.sec.gov{match.group(1)}"
-        print(f"true XML URL found: {full_xml_url}")
-
-        # fetching individual form 4 XML
-        xml_response = session.get(full_xml_url)
+    if xml_match:
+        print(f"true XML payload found from: {full_txt_url}")
 
         # ⚡ Bolt: Use SoupStrainer to only parse the tags we need (faster + less memory)
-        strainer = SoupStrainer(['issuerTradingSymbol', 'rptOwnerName', 'nonDerivativeTransaction'])
-        xml_soup = BeautifulSoup(xml_response.content, 'lxml-xml', parse_only=strainer)
+        strainer = SoupStrainer(
+            ["issuerTradingSymbol", "rptOwnerName", "nonDerivativeTransaction"]
+        )
+        xml_soup = BeautifulSoup(xml_match.group(1), "lxml-xml", parse_only=strainer)
 
         # extracting ticker symbol and insiders name
-        ticker_tag = xml_soup.find('issuerTradingSymbol')
+        ticker_tag = xml_soup.find("issuerTradingSymbol")
         ticker = ticker_tag.text if ticker_tag else "UNKNOWN TICKER"
 
-        owner_tag = xml_soup.find('rptOwnerName')
+        owner_tag = xml_soup.find("rptOwnerName")
         insider_name = owner_tag.text if owner_tag else "UNKNOWN"
 
         # isolating the insider purchases, non-derivative transactions
-        transactions = xml_soup.find_all('nonDerivativeTransaction')
+        transactions = xml_soup.find_all("nonDerivativeTransaction")
 
         for trade in transactions:
-            code_tag = trade.find('transactionCode')
+            code_tag = trade.find("transactionCode")
             code = code_tag.text if code_tag else ""
 
             # we only want open market trades, not private ones like us gov buying anthropic
-            if code == 'P':
-                shares_tag = trade.find('transactionShares')
-                value_tag = shares_tag.find('value') if shares_tag else None
+            if code == "P":
+                shares_tag = trade.find("transactionShares")
+                value_tag = shares_tag.find("value") if shares_tag else None
                 shares = value_tag.text if value_tag else "0"
 
-                print(f"purchase found: {insider_name} bought {shares} shares of {ticker}")
+                print(
+                    f"purchase found: {insider_name} bought {shares} shares of {ticker}"
+                )
 
                 # dropping our clean data into the hopper for Pandas
-                cluster_buy_list.append({
-                    'ticker': ticker,
-                    'insider': insider_name,
-                    'shares': float(shares)
-                })
+                cluster_buy_list.append(
+                    {"ticker": ticker, "insider": insider_name, "shares": float(shares)}
+                )
 
     else:
-        print('No raw XML file layout found on this index directory.')
+        print("No raw XML file layout found on this index directory.")
 
     print("-" * 50)
 
 # telegram integration/Pandas formatting
+
 
 def send_telegram_alert(buy_list):
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -123,11 +119,13 @@ def send_telegram_alert(buy_list):
     telegram_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     # halt if the list is empty(no cluster buys today)
     if not buy_list:
-        print("no cluster buys in this batch, sending a telegram message to let user know the script ran.")
+        print(
+            "no cluster buys in this batch, sending a telegram message to let user know the script ran."
+        )
         payload = {
-            'chat_id': chat_id,
-            'text': "No SEC form 4 filings as of now",
-            'parse_mode': 'MarkdownV2'
+            "chat_id": chat_id,
+            "text": "No SEC form 4 filings as of now",
+            "parse_mode": "MarkdownV2",
         }
         session.post(telegram_url, json=payload)
         return
@@ -143,9 +141,9 @@ def send_telegram_alert(buy_list):
     telegram_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
 
     payload = {
-        'chat_id': chat_id,
-        'text': f"**SEC form 4 cluster buy detected** \n```text\n{message_text}\n```",
-        'parse_mode': 'MarkdownV2'
+        "chat_id": chat_id,
+        "text": f"**SEC form 4 cluster buy detected** \n```text\n{message_text}\n```",
+        "parse_mode": "MarkdownV2",
     }
 
     # POST request to your phone
@@ -155,8 +153,10 @@ def send_telegram_alert(buy_list):
     if telegram_response.status_code == 200:
         print("telegram alert sent successfully.")
     else:
-        print("telegram alert failed to send. Error Code: {telegram_response.status_code}")
+        print(
+            f"telegram alert failed to send. Error Code: {telegram_response.status_code}"
+        )
         print(telegram_response.text)
 
-send_telegram_alert(cluster_buy_list)
 
+send_telegram_alert(cluster_buy_list)
