@@ -10,21 +10,34 @@ on:
     - cron: '0 0,1,2 * * 2-6'
   workflow_dispatch:
 
+# keeps runs from piling up in the queue behind each other on the VM,
+# which was the main source of the self-hosted delay
+concurrency:
+  group: sec-scraper
+  cancel-in-progress: false
+
 jobs:
   run-scraper:
     runs-on: self-hosted
+    # hard stop so a hung request can never wedge the runner for hours
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      # single step installs uv AND python; both come from uv's persistent
+      # cache on the VM instead of re-downloading CPython every run
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
         with:
           python-version: '3.11'
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v3
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
 
       - name: Execute Script
         env:
@@ -32,4 +45,4 @@ jobs:
           SEC_EMAIL: ${{ secrets.SEC_EMAIL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: uv run main.py
+        run: uv run --frozen main.py
